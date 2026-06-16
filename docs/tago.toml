@@ -1,0 +1,10 @@
+title       = "batoto"
+baseURL     = "https://batoto-cli.tamnd.com/"
+description = "Browse and search manga on bato.to"
+contentDir  = "content"
+outputDir   = "public"
+theme       = "tago-doks"
+syntaxHighlight = "true"
+
+[params]
+github = "https://github.com/tamnd/batoto-cli"
