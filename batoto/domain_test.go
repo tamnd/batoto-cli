@@ -1,76 +1,82 @@
-package batoto
+package batoto_test
 
 import (
 	"testing"
 
-	"github.com/tamnd/any-cli/kit"
+	"github.com/tamnd/batoto-cli/batoto"
 )
 
-// These tests are offline: they exercise the URI driver's pure string functions
-// and the host wiring (mint, body, resolve), which need no network. The client's
-// HTTP behaviour is covered in batoto_test.go.
-
 func TestDomainInfo(t *testing.T) {
-	info := Domain{}.Info()
+	info := batoto.Domain{}.Info()
 	if info.Scheme != "batoto" {
 		t.Errorf("Scheme = %q, want batoto", info.Scheme)
 	}
-	if len(info.Hosts) == 0 || info.Hosts[0] != Host {
-		t.Errorf("Hosts = %v, want [%s]", info.Hosts, Host)
+	if len(info.Hosts) == 0 || info.Hosts[0] != batoto.Host {
+		t.Errorf("Hosts = %v, want [%s]", info.Hosts, batoto.Host)
 	}
 	if info.Identity.Binary != "batoto" {
 		t.Errorf("Identity.Binary = %q, want batoto", info.Identity.Binary)
 	}
 }
 
-func TestClassify(t *testing.T) {
-	cases := []struct{ in, typ, id string }{
-		{"wiki/Go", "page", "wiki/Go"},
-		{"/about/", "page", "about"},
-		{"https://" + Host + "/team/contact", "page", "team/contact"},
+func TestClassifySeriesID(t *testing.T) {
+	cases := []struct {
+		input   string
+		wantTyp string
+		wantID  string
+		wantErr bool
+	}{
+		{"103573", "series", "103573", false},
+		{"https://bato.to/series/103573", "series", "103573", false},
+		{"https://bato.to/series/103573/one-piece", "series", "103573", false},
+		{"https://bato.to/chapter/2089734", "chapter", "2089734", false},
+		{"", "", "", true},
+		{"not-a-number", "", "", true},
 	}
 	for _, tc := range cases {
-		typ, id, err := Domain{}.Classify(tc.in)
-		if err != nil || typ != tc.typ || id != tc.id {
-			t.Errorf("Classify(%q) = (%q, %q, %v), want (%q, %q, nil)",
-				tc.in, typ, id, err, tc.typ, tc.id)
+		typ, id, err := batoto.Domain{}.Classify(tc.input)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("Classify(%q) expected error, got nil (typ=%q id=%q)", tc.input, typ, id)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("Classify(%q) unexpected error: %v", tc.input, err)
+			continue
+		}
+		if typ != tc.wantTyp || id != tc.wantID {
+			t.Errorf("Classify(%q) = (%q, %q), want (%q, %q)",
+				tc.input, typ, id, tc.wantTyp, tc.wantID)
 		}
 	}
 }
 
 func TestLocate(t *testing.T) {
-	got, err := Domain{}.Locate("page", "wiki/Go")
-	want := "https://" + Host + "/wiki/Go"
-	if err != nil || got != want {
-		t.Errorf("Locate = (%q, %v), want (%q, nil)", got, err, want)
+	cases := []struct {
+		uriType string
+		id      string
+		want    string
+		wantErr bool
+	}{
+		{"series", "103573", "https://bato.to/series/103573", false},
+		{"chapter", "2089734", "https://bato.to/chapter/2089734", false},
+		{"unknown", "1", "", true},
 	}
-}
-
-// TestHostWiring mounts the driver in a kit Host (the runtime ant drives) and
-// checks the round trip: a record mints to its URI, its body is readable, and a
-// bare id resolves back to the same URI. The init in domain.go registers the
-// domain, so kit.Open finds it.
-func TestHostWiring(t *testing.T) {
-	h, err := kit.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	p := &Page{ID: "wiki/Go", URL: "https://" + Host + "/wiki/Go", Title: "Go", Body: "Go is a language."}
-	u, err := h.Mint(p)
-	if err != nil {
-		t.Fatalf("Mint: %v", err)
-	}
-	if want := "batoto://page/wiki/Go"; u.String() != want {
-		t.Errorf("Mint = %q, want %q", u.String(), want)
-	}
-
-	if body, ok := h.Body(p); !ok || body == "" {
-		t.Errorf("Body = (%q, %v), want non-empty", body, ok)
-	}
-
-	got, err := h.ResolveOn("batoto", "about")
-	if err != nil || got.String() != "batoto://page/about" {
-		t.Errorf("ResolveOn = (%q, %v), want batoto://page/about", got.String(), err)
+	for _, tc := range cases {
+		got, err := batoto.Domain{}.Locate(tc.uriType, tc.id)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("Locate(%q, %q) expected error, got %q", tc.uriType, tc.id, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("Locate(%q, %q) unexpected error: %v", tc.uriType, tc.id, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("Locate(%q, %q) = %q, want %q", tc.uriType, tc.id, got, tc.want)
+		}
 	}
 }
